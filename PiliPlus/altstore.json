@@ -20,12 +20,12 @@
       "category": "photoVideo",
       "versions": [
         {
-          "version": "2.2.0.2",
-          "buildVersion": "5598",
-          "marketingVersion": "2.2.0.2",
-          "date": "2026-11-03",
-          "downloadURL": "https://github.com/bggRGjQaUbCoE/PiliPlus/releases/download/2.2.0.2/PiliPlus_ios_2.2.0%2B5598.ipa",
-          "size": 24933082,
+          "version": "2.2.1",
+          "buildVersion": "5655",
+          "marketingVersion": "2.2.1",
+          "date": "2026-11-14",
+          "downloadURL": "https://github.com/bggRGjQaUbCoE/PiliPlus/releases/download/2.2.1/PiliPlus_ios_2.2.1%2B5655.ipa",
+          "size": 25053075,
           "minOSVersion": "15.0"
         }
       ],
