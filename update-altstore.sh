@@ -28,6 +28,7 @@ set -euo pipefail
 APPS=(
     "PiliPlus|bggRGjQaUbCoE/PiliPlus"
     "1PanelClient|xy2026yi/1PanelClient"
+    "PureLive|wzgrx/PureLive"
 )
 
 REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -100,12 +101,17 @@ main() {
             continue
         fi
 
-        # 最新 Release 的 ipa 资产(取第一个 .ipa)
-        local ipa_url ipa_size
-        ipa_url="$(jq -r '[.assets[] | select(.name | endswith(".ipa"))][0].browser_download_url // ""' <<<"$release")"
-        ipa_size="$(jq -r '[.assets[] | select(.name | endswith(".ipa"))][0].size // 0' <<<"$release")"
+        # 最新 Release 的 ipa 资产(PureLive 单独匹配 unsigned 版本,其余取第一个 .ipa)
+        local ipa_url ipa_size ipa_filter
+        if [[ "$folder" == "PureLive" ]]; then
+            ipa_filter='.name | endswith("-unsigned.ipa")'
+        else
+            ipa_filter='.name | endswith(".ipa")'
+        fi
+        ipa_url="$(jq -r "[.assets[] | select($ipa_filter)][0].browser_download_url // \"\"" <<<"$release")"
+        ipa_size="$(jq -r "[.assets[] | select($ipa_filter)][0].size // 0" <<<"$release")"
         if [[ -z "$ipa_url" ]]; then
-            log "错误: $repo Release $tag 中没有 ipa 资产,跳过"
+            log "错误: $repo Release $tag 中没有匹配的 ipa 资产,跳过"
             failed=1
             continue
         fi

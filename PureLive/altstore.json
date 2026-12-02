@@ -1,0 +1,43 @@
+{
+  "name": "PureLive",
+  "subtitle": "聚合 34 个直播平台与网络电视 · 34 live-streaming platforms & IPTV in one app",
+  "description": "纯粹直播（Pure Live）是一个开源免费的第三方跨平台直播聚合应用，一个应用看遍哔哩哔哩、斗鱼、虎牙、抖音、快手、Twitch、YouTube、SOOP 等 34 个国内外直播平台以及自导入的网络电视（IPTV）频道。支持弹幕、录制、多画面同看、画中画小窗、后台与锁屏播放、开播提醒与 WebDAV 备份，无需注册、无广告。\n\nPure Live is a free, open-source third-party live-stream aggregator bringing 34 domestic and international platforms (Bilibili, Douyu, Huya, Douyin, Kuaishou, Twitch, YouTube, SOOP, etc.) and custom IPTV channels into one app. Features danmaku, recording, multiview, floating window, background playback, live notifications and WebDAV backup — no sign-up, no ads.\n\n发布的 IPA 未签名，侧载安装时由你的 Apple ID 重新签名（AltStore / SideStore / Sideloadly）。",
+  "iconURL": "https://raw.githubusercontent.com/a412316/A-Miscellaneous/refs/heads/main/PureLive/icon.png",
+  "website": "https://github.com/wzgrx/PureLive",
+  "tintColor": "#2E6FE0",
+  "featuredApps": [
+    "com.mystyle.purelive.liu"
+  ],
+  "apps": [
+    {
+      "name": "PureLive",
+      "bundleIdentifier": "com.mystyle.purelive.liu",
+      "developerName": "wzgrx",
+      "subtitle": "聚合 34 个直播平台与网络电视 · 34 live-streaming platforms & IPTV in one app",
+      "localizedDescription": "开源免费的第三方直播聚合客户端：聚合 34 个国内外直播平台与自导入 IPTV 频道，支持弹幕、录制、多画面、小窗与后台播放，免注册、无广告。\n\nA free, open-source live-stream aggregator for 34 platforms and custom IPTV channels, with danmaku, recording, multiview, floating window and background playback — no sign-up, no ads.\n\nIPA 未签名，安装时由你的 Apple ID 重签（AltStore / SideStore / Sideloadly）。",
+      "iconURL": "https://raw.githubusercontent.com/a412316/A-Miscellaneous/refs/heads/main/PureLive/icon.png",
+      "tintColor": "#2E6FE0",
+      "category": "entertainment",
+      "versions": [
+        {
+          "version": "5.7.4",
+          "buildVersion": "5150",
+          "marketingVersion": "5.7.4",
+          "date": "2026-11-30",
+          "downloadURL": "https://github.com/wzgrx/PureLive/releases/download/v5.7.4/PureLive-5.7.4-5150-ios-unsigned.ipa",
+          "size": 54983381,
+          "minOSVersion": "15.0"
+        }
+      ],
+      "appPermissions": {
+        "entitlements": [],
+        "privacy": {
+          "NSCameraUsageDescription": "扫描二维码：登录平台账号、和其他设备同步",
+          "NSLocalNetworkUsageDescription": "在局域网里找到其他设备，同步设置或投屏",
+          "NSPhotoLibraryAddUsageDescription": "保存截图和二维码到相册",
+          "NSPhotoLibraryUsageDescription": "从相册选图片识别二维码"
+        }
+      }
+    }
+  ]
+}
