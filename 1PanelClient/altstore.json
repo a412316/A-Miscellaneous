@@ -20,12 +20,12 @@
       "category": "developer",
       "versions": [
         {
-          "version": "0.2.7",
-          "buildVersion": "11",
-          "marketingVersion": "0.2.7",
-          "date": "2026-10-26",
-          "downloadURL": "https://github.com/xy2026yi/1PanelClient/releases/download/v0.2.7/1PanelClient-v0.2.7.ipa",
-          "size": 16005736,
+          "version": "0.2.8",
+          "buildVersion": "12",
+          "marketingVersion": "0.2.8",
+          "date": "2026-12-05",
+          "downloadURL": "https://github.com/xy2026yi/1PanelClient/releases/download/v0.2.8/1PanelClient-v0.2.8.ipa",
+          "size": 16051003,
           "minOSVersion": "26.5"
         }
       ],
