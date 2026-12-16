@@ -3,7 +3,8 @@
 # update-altstore.sh — 跟踪上游 GitHub Release,自动更新 AltStore 侧载源
 #
 # 流程:
-#   1. 调 GitHub API 查询各应用最新 Release,与 altstore.json 中已记录的版本对比;
+#   1. 调 GitHub API 拉取各应用最近的 Release,挑出其中版本号最高、且「符合发布
+#      状态并带 ipa 资产」的一个,与 altstore.json 中已记录的版本对比(只升不降);
 #   2. 有更新时下载 Release 中的 ipa,从 Payload/*.app/Info.plist 提取
 #      bundleIdentifier / buildVersion / minOSVersion;
 #      版本号(version/marketingVersion)以上游 Release tag 为准——部分上游 tag
@@ -24,12 +25,18 @@
 set -euo pipefail
 
 # ---------------------- 配置 ----------------------
-# 应用列表,每行: 文件夹名|GitHub仓库(owner/repo),新增应用在此追加一行即可
+# 应用列表,每行: 文件夹名|GitHub仓库(owner/repo)[|选项,选项...],新增应用在此追加一行即可
+# 选项(可选,逗号分隔):
+#   unsigned    只认文件名以 -unsigned.ipa 结尾的资产(默认取第一个 .ipa)
+#   prerelease  预发布(Pre-release)也参与挑选(默认只认正式发布)
 APPS=(
     "PiliPlus|bggRGjQaUbCoE/PiliPlus"
     "1PanelClient|xy2026yi/1PanelClient"
-    "PureLive|wzgrx/PureLive"
+    "PureLive|wzgrx/PureLive|unsigned"
 )
+
+# 每个应用拉取最近多少个 Release 来挑选(GitHub 单页上限 100)
+RELEASE_PAGE_SIZE=100
 
 REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 GITHUB_API="https://api.github.com"
@@ -68,6 +75,24 @@ print(json.dumps({
 PY
 }
 
+# 版本号比较: $1 >= $2 时返回 0。
+# 按「.」分段逐段按数值比较,缺段按 0 计;「+」及其后的 build 号(如 5.8.0+5152)
+# 和段内非数字字符一律忽略。
+ver_ge() {
+    local -a a b
+    IFS=. read -r -a a <<<"${1%%+*}"
+    IFS=. read -r -a b <<<"${2%%+*}"
+    local i x y n
+    n=$(( ${#a[@]} > ${#b[@]} ? ${#a[@]} : ${#b[@]} ))
+    for ((i = 0; i < n; i++)); do
+        x="${a[i]:-}"; x="${x//[^0-9]/}"; x="${x:-0}"
+        y="${b[i]:-}"; y="${y//[^0-9]/}"; y="${y:-0}"
+        if (( 10#$x > 10#$y )); then return 0; fi
+        if (( 10#$x < 10#$y )); then return 1; fi
+    done
+    return 0
+}
+
 main() {
     trap 'rm -rf "$tmpdir"' EXIT   # tmpdir 为全局变量,确保 EXIT trap 能引用到
 
@@ -76,7 +101,8 @@ main() {
 
     local entry
     for entry in "${APPS[@]}"; do
-        local folder="${entry%%|*}" repo="${entry##*|}"
+        local folder repo opts
+        IFS='|' read -r folder repo opts <<<"$entry"
         local json_file="$REPO_ROOT/$folder/altstore.json"
         if [[ ! -f "$json_file" ]]; then
             log "错误: $folder 缺少 $json_file,跳过"
@@ -84,42 +110,75 @@ main() {
             continue
         fi
 
-        # ---------- 1. 获取最新 Release 并与本地对比 ----------
+        # ---------- 1. 挑选 Release 并与本地对比 ----------
+        # 不用 /releases/latest: 它返回「最新的非草稿、非预发布 Release」,与有没有 ipa
+        # 无关。上游只要把非应用的东西也按正式发布发出来就会选错——PureLive 的
+        # native-libmpv-*(Linux/Android 依赖库)没有 ipa,却顶掉了真正的应用版本。
+        # 这里改为拉取最近一批 Release,只在「符合发布状态、且带匹配 ipa 资产」的
+        # 里面挑版本号最高的那个。
+        local releases
+        if ! releases="$(gh_api "$GITHUB_API/repos/$repo/releases?per_page=$RELEASE_PAGE_SIZE")"; then
+            log "错误: 获取 $repo Release 列表失败,跳过"
+            failed=1
+            continue
+        fi
+
+        # ipa 资产匹配: unsigned 的应用只认 -unsigned.ipa(PureLive 每个 Release 同时带
+        # TrollStore 包,取第一个 .ipa 会选错),其余取第一个 .ipa
+        local ipa_suffix=".ipa" allow_pre=false
+        if [[ ",$opts," == *",unsigned,"* ]]; then
+            ipa_suffix="-unsigned.ipa"
+        fi
+        # 默认只认正式发布;prerelease 的应用把预发布也算作候选
+        if [[ ",$opts," == *",prerelease,"* ]]; then
+            allow_pre=true
+        fi
+
+        # 挑选条件: 非草稿、(默认)非预发布、带匹配 ipa 资产;取 tag 版本号最高的一个
         local release
-        if ! release="$(gh_api "$GITHUB_API/repos/$repo/releases/latest")"; then
-            log "错误: 获取 $repo 最新 Release 失败,跳过"
+        if ! release="$(jq -c --arg suffix "$ipa_suffix" --argjson allow_pre "$allow_pre" '
+                [.[] | select(.draft == false
+                              and ($allow_pre or (.prerelease | not))
+                              and any(.assets[]?; .name | endswith($suffix)))]
+                | max_by(.tag_name | ltrimstr("v") | split("+")[0] | split(".")
+                         | map(tonumber? // 0))
+                | . // empty' <<<"$releases")"; then
+            log "错误: 解析 $repo 的 Release 列表失败,跳过"
+            failed=1
+            continue
+        fi
+        if [[ -z "$release" ]]; then
+            log "错误: $repo 最近 $RELEASE_PAGE_SIZE 个 Release 中没有带 $ipa_suffix 资产的可用版本,跳过"
             failed=1
             continue
         fi
 
         local tag latest
         tag="$(jq -r '.tag_name // ""' <<<"$release")"
-        latest="${tag#v}"   # 去掉 v 前缀,如 v0.2.1 -> 0.2.1
-        if [[ -z "$latest" ]]; then
-            log "错误: $repo Release 响应中没有 tag_name,跳过"
-            failed=1
-            continue
-        fi
+        latest="${tag#v}"        # 去掉 v 前缀,如 v0.2.1 -> 0.2.1
+        latest="${latest%%+*}"   # 去掉 +build 后缀,如 v5.8.0+5152 -> 5.8.0(build 号以 ipa 内的为准;
+                                 # 带 + 的版本号与 ipa 内 CFBundleShortVersionString 不一致,
+                                 # AltStore 会一直提示有更新)
 
-        # 最新 Release 的 ipa 资产(PureLive 单独匹配 unsigned 版本,其余取第一个 .ipa)
-        local ipa_url ipa_size ipa_filter
-        if [[ "$folder" == "PureLive" ]]; then
-            ipa_filter='.name | endswith("-unsigned.ipa")'
-        else
-            ipa_filter='.name | endswith(".ipa")'
-        fi
-        ipa_url="$(jq -r "[.assets[] | select($ipa_filter)][0].browser_download_url // \"\"" <<<"$release")"
-        ipa_size="$(jq -r "[.assets[] | select($ipa_filter)][0].size // 0" <<<"$release")"
-        if [[ -z "$ipa_url" ]]; then
-            log "错误: $repo Release $tag 中没有匹配的 ipa 资产,跳过"
-            failed=1
-            continue
-        fi
+        # 选中 Release 的 ipa 资产(挑选时已保证存在)
+        local ipa_url ipa_size
+        ipa_url="$(jq -r --arg suffix "$ipa_suffix" \
+            '[.assets[] | select(.name | endswith($suffix))][0].browser_download_url' <<<"$release")"
+        ipa_size="$(jq -r --arg suffix "$ipa_suffix" \
+            '[.assets[] | select(.name | endswith($suffix))][0].size' <<<"$release")"
 
         # 本地已记录的版本(altstore.json versions 数组首项)
         local local_version local_url
         local_version="$(jq -r '.apps[0].versions[0].version // ""' "$json_file")"
         local_url="$(jq -r '.apps[0].versions[0].downloadURL // ""' "$json_file")"
+
+        # 上游挑出的版本不高于已记录版本 → 保持不变,不回退。上游可能事后把已发布
+        # 的版本改标为预发布(PureLive 的 v5.7.4、v5.8.0 都是这样),此时正式版候选
+        # 会退回更旧的 v5.7.3,不拦住就会把源降级。
+        if ! ver_ge "$latest" "$local_version"; then
+            log "$folder: 上游最新可用版本 $latest 不高于已记录的 $local_version,保持不变"
+            continue
+        fi
 
         # 版本号与 ipa 链接「都」已记录 → 无更新。
         # 不能用「或」:链接相同但版本号落后时(上游 tag 比已记录版本新,如
