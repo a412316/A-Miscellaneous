@@ -5,8 +5,8 @@
 # 流程:
 #   1. 调 GitHub API 拉取各应用最近的 Release,挑出其中版本号最高、且「符合发布
 #      状态并带 ipa 资产」的一个,与 altstore.json 中已记录的版本对比(只升不降);
-#   2. 有更新时下载 Release 中的 ipa,从 Payload/*.app/Info.plist 提取
-#      bundleIdentifier / buildVersion / minOSVersion;
+#   2. 有更新时下载 Release 中的 ipa(地址须为 https://github.com/,否则跳过),
+#      从 Payload/*.app/Info.plist 提取 bundleIdentifier / buildVersion / minOSVersion;
 #      版本号(version/marketingVersion)以上游 Release tag 为准——部分上游 tag
 #      是 4 段(如 2.1.6.2)而 ipa 内部版本只有 3 段(2.1.6),以 ipa 内部版本为准
 #      会导致版本号不前进、之后一直误判「无更新」;
@@ -58,8 +58,10 @@ gh_api() {
 }
 
 # 从 ipa 提取 Info.plist 关键字段(输出 JSON)
+# -I(隔离模式): 这里只用到标准库,不让当前目录、用户 site-packages 和 PYTHON* 环境
+# 变量参与导入,防止被同名的 json.py / plistlib.py 之类劫持。
 ipa_info() {
-    python3 - "$1" <<'PY'
+    python3 -I - "$1" <<'PY'
 import json, plistlib, sys, zipfile
 with zipfile.ZipFile(sys.argv[1]) as zf:
     path = next(p for p in zf.namelist()
@@ -91,6 +93,15 @@ ver_ge() {
         if (( 10#$x < 10#$y )); then return 1; fi
     done
     return 0
+}
+
+# ipa 下载地址白名单: 只认 https://github.com/... 。
+# GitHub 的 browser_download_url 固定是这个形态。精确限定协议和主机之后,
+# localhost、环回/私有/保留地址以及其他任何主机都请求不到;主机名后必须紧跟 "/",
+# 所以带端口、带用户信息(@)或 github.com.evil.example 这类伪装域名也进不来。
+allowed_ipa_url() {
+    local re='^https://github\.com/[^[:space:][:cntrl:]]+$'
+    [[ "$1" =~ $re ]]
 }
 
 main() {
@@ -167,6 +178,13 @@ main() {
         ipa_size="$(jq -r --arg suffix "$ipa_suffix" \
             '[.assets[] | select(.name | endswith($suffix))][0].size' <<<"$release")"
 
+        # 下载地址取自接口返回,使用前先过白名单
+        if ! allowed_ipa_url "$ipa_url"; then
+            log "错误: $repo 的 ipa 下载地址不在允许范围内(仅限 https://github.com/): $ipa_url,跳过"
+            failed=1
+            continue
+        fi
+
         # 本地已记录的版本(altstore.json versions 数组首项)
         local local_version local_url
         local_version="$(jq -r '.apps[0].versions[0].version // ""' "$json_file")"
@@ -191,7 +209,8 @@ main() {
         # ---------- 2. 下载 ipa 并提取信息 ----------
         local ipa="$tmpdir/${folder}.ipa"
         log "$folder: 发现新版本 $local_version -> $latest,开始下载 ipa ..."
-        if ! curl -fsSL --connect-timeout 15 -o "$ipa" "$ipa_url"; then
+        # 白名单只管首跳,--proto / --proto-redir 让重定向(GitHub 会 302 到 CDN)也只走 https
+        if ! curl -fsSL --proto '=https' --proto-redir '=https' --connect-timeout 15 -o "$ipa" "$ipa_url"; then
             log "错误: 下载 ipa 失败($ipa_url),跳过"
             failed=1
             continue
