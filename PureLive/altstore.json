@@ -20,12 +20,12 @@
       "category": "entertainment",
       "versions": [
         {
-          "version": "5.8.0",
-          "buildVersion": "5152",
-          "marketingVersion": "5.8.0",
-          "date": "2026-12-02",
-          "downloadURL": "https://github.com/wzgrx/PureLive/releases/download/v5.8.0%2B5152/PureLive-5.8.0-5152-ios-unsigned.ipa",
-          "size": 56491562,
+          "version": "6.1.2",
+          "buildVersion": "6103",
+          "marketingVersion": "6.1.2",
+          "date": "2026-12-30",
+          "downloadURL": "https://github.com/wzgrx/PureLive/releases/download/v6.1.2/PureLive-6.1.2-6103-ios-unsigned.ipa",
+          "size": 71025006,
           "minOSVersion": "15.0"
         }
       ],
